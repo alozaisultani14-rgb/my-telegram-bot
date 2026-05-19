@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>FOREX POWER BOT</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --bg-color: #000000;
+            --card-bg: #1c1c1e;
+            --text-color: #ffffff;
+            --accent-color: #FFD700;
+            --secondary-text: #8e8e93;
+            --input-bg: #2c2c2e;
+        }
+        body {
+            background-color: var(--bg-color); color: var(--text-color);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0; padding: 0; display: flex; flex-direction: column; height: 100vh;
+        }
+        .page { display: none; flex-grow: 1; overflow-y: auto; padding-bottom: 70px; animation: fadeIn 0.3s; }
+        .page.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .status-bar { padding: 10px 20px; display: flex; justify-content: space-between; font-size: 12px; color: var(--secondary-text); }
+        
+        .wallet-card { margin: 15px; background: linear-gradient(145deg, #2c2c2e, #1c1c1e); border-radius: 16px; padding: 25px; border: 1px solid #333; text-align: center; }
+        .balance-label { font-size: 13px; color: var(--secondary-text); text-transform: uppercase; }
+        .balance-amount { font-size: 36px; font-weight: 700; margin: 10px 0; font-family: 'Courier New', monospace; color: var(--accent-color); }
+        
+        .miner-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; padding: 15px; }
+        .miner-card { background-color: var(--card-bg); border-radius: 12px; padding: 15px; text-align: center; border: 1px solid #333; }
+        .miner-icon { font-size: 30px; margin-bottom: 10px; }
+        .miner-name { font-weight: bold; color: var(--accent-color); font-size: 16px; }
+        .buy-btn { background: transparent; border: 1px solid var(--accent-color); color: var(--accent-color); width: 100%; padding: 8px; border-radius: 6px; font-size: 12px; margin-top: 10px; cursor: pointer; }
+        .buy-btn:active { background: var(--accent-color); color: #000; }
+
+        .info-card { margin: 15px; background-color: var(--card-bg); border-radius: 12px; padding: 20px; border: 1px solid #333; }
+        .info-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #333; }
+        .info-row:last-child { border-bottom: none; }
+        .copy-box { background: var(--input-bg); padding: 10px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-family: monospace; font-size: 12px; }
+
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; display: none; justify-content: center; align-items: center; }
+        .modal-content { background: var(--card-bg); width: 90%; max-width: 400px; padding: 20px; border-radius: 16px; border: 1px solid #333; }
+        .form-input { width: 100%; background: var(--input-bg); border: 1px solid #444; color: #fff; padding: 12px; border-radius: 8px; margin-bottom: 15px; box-sizing: border-box; }
+        .action-btn { background-color: var(--accent-color); color: #000; border: none; width: 100%; padding: 12px; border-radius: 8px; font-weight: bold; margin-top: 10px; cursor: pointer; }
+
+        .bottom-nav { position: fixed; bottom: 0; left: 0; width: 100%; background-color: var(--card-bg); padding: 10px 20px; display: flex; justify-content: space-between; border-top: 1px solid #333; z-index: 100; }
+        .nav-item { text-align: center; font-size: 10px; color: var(--secondary-text); }
+        .nav-icon { font-size: 22px; display: block; margin-bottom: 4px; }
+        .nav-item.active { color: var(--accent-color); }
+
+        #loading { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 2000; justify-content: center; align-items: center; flex-direction: column; color: #fff; }
+        .spinner { width: 40px; height: 40px; border: 4px solid rgba(255,255,255,0.3); border-top: 4px solid var(--accent-color); border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 15px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+    <div class="status-bar">
+        <span id="clock">12:00</span>
+        <span>5G</span>
+        <span>🔋 100%</span>
+    </div>
+
+    <div id="loading">
+        <div class="spinner"></div>
+        <div id="loadingText">Processing...</div>
+    </div>
+
+    <div id="page-home" class="page active">
+        <div class="wallet-card">
+            <div class="balance-label">Total Balance</div>
+            <div class="balance-amount" id="mainBalance">0.00 $</div>
+        </div>
+        <div class="info-card">
+            <h3 style="margin-top:0;">📊 Stats</h3>
+            <div class="info-row"><span>Daily Profit</span><span id="dailyProfit" style="color:var(--accent-color)">+0.00 $</span></div>
+            <div class="info-row"><span>Hashrate</span><span id="hashrate">0 GH/S</span></div>
+        </div>
+    </div>
+
+    <div id="page-mine" class="page">
+        <h3 style="padding: 0 20px;">⛏️ Miners</h3>
+        <div class="miner-grid" id="minerGrid"></div>
+    </div>
+
+    <div id="page-earn" class="page">
+        <div class="wallet-card">
+            <div class="balance-label">Referral Link</div>
+            <div class="copy-box"><span id="refLink">https://t.me/...</span><span onclick="copyRef()" style="color:var(--accent-color);cursor:pointer">📋</span></div>
+        </div>
+        <div class="info-card">
+            <div class="info-row"><span>Total Referrals</span><span id="referralCount">0</span></div>
+            <div class="info-row"><span>Earnings</span><span id="referralEarnings" style="color:#4cd964">+0.00 $</span></div>
+        </div>
+    </div>
+
+    <div id="page-profile" class="page">
+        <div class="info-card" style="text-align:center;">
+            <div style="width:60px;height:60px;background:#333;border-radius:50%;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-size:24px;">👤</div>
+            <h3 id="userName">User</h3>
+            <p style="color:#888;font-size:12px;">ID: <span id="userId">...</span></p>
+        </div>
+        <div style="padding:0 15px;">
+            <button class="action-btn" onclick="openWithdrawModal()">📤 WITHDRAW</button>
+            <button class="action-btn" style="background:#333;margin-top:10px" onclick="openSupport()">📞 SUPPORT</button>
+            <button class="action-btn" style="background:#333;margin-top:10px" onclick="tg.close()">❌ EXIT</button>
+        </div>
+    </div>
+
+    <!-- MODAL: BUY & UPLOAD -->
+    <div id="buyModal" class="modal">
+        <div class="modal-content">
+            <h3>📤 Upload Receipt</h3>
+            <p style="font-size:12px;color:#888;">Package: <span id="selectedPkg" style="color:var(--accent-color)"></span></p>
+            
+            <p style="font-size:12px;color:#ccc; margin-top: 15px; margin-bottom: 5px;">Pay to (TRC20):</p>
+            <div class="copy-box">
+                <span style="font-size: 13px; word-break: break-all;">TYqWp8rbjs8GJ6JcRnHknnQyo8thnmQvjp</span>
+                <span onclick="copyWallet()" style="color:var(--accent-color);cursor:pointer">📋</span>
+            </div>
+
+            <label style="font-size:12px;color:#ccc;">Select Payment Screenshot</label>
+            <input type="file" id="receiptFile" class="form-input" accept="image/*">
+            
+            <button class="action-btn" onclick="uploadAndBuy()">CONFIRM PAYMENT</button>
+            <button class="action-btn" style="background:transparent;color:#888;margin-top:10px;border:1px solid #444" onclick="closeModal('buyModal')">CANCEL</button>
+        </div>
+    </div>
+
+    <!-- MODAL: WITHDRAW -->
+    <div id="withdrawModal" class="modal">
+        <div class="modal-content">
+            <h3>Withdraw</h3>
+            <select id="wdMethod" class="form-input">
+                <option value="USDT TRC20">USDT TRC20</option>
+                <option value="Binance ID">Binance ID</option>
+            </select>
+            <input type="text" id="wdAddr" class="form-input" placeholder="Wallet Address">
+            <input type="number" id="wdAmount" class="form-input" placeholder="Amount (Min 5$)">
+            <button class="action-btn" onclick="sendWithdraw()">WITHDRAW</button>
+            <button class="action-btn" style="background:transparent;color:#888;margin-top:10px;border:1px solid #444" onclick="closeModal('withdrawModal')">CANCEL</button>
+        </div>
+    </div>
+
+    <!-- MODAL: SUPPORT -->
+    <div id="supportModal" class="modal">
+        <div class="modal-content">
+            <h3>Support</h3>
+            <textarea id="supportText" class="form-input" rows="4" placeholder="Type your message..."></textarea>
+            <button class="action-btn" onclick="sendSupport()">SEND</button>
+            <button class="action-btn" style="background:transparent;color:#888;margin-top:10px;border:1px solid #444" onclick="closeModal('supportModal')">CANCEL</button>
+        </div>
+    </div>
+
+    <div class="bottom-nav">
+        <div class="nav-item active" onclick="switchTab('home')"><span class="nav-icon">🏠</span>Home</div>
+        <div class="nav-item" onclick="switchTab('mine')"><span class="nav-icon">⛏️</span>Mine</div>
+        <div class="nav-item" onclick="switchTab('earn')"><span class="nav-icon">💰</span>Earn</div>
+        <div class="nav-item" onclick="switchTab('profile')"><span class="nav-icon">👤</span>Profile</div>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+        tg.enableClosingConfirmation();
+        const IMGBB_API_KEY = "0fc2b61c5f13010c2a3a96bd631a55ef"; 
+
+        // آدرس سرور
+        const BACKEND_URL = "https://contest-marbles-prepay.ngrok-free.dev"; 
+
+        const user = tg.initDataUnsafe.user;
+        
+        // اگر برای تست بود و یوزر نبود (کش مرورگر)، هاردکد کنیم تا ارور ندهد
+        // اما در تلگرام همیشه user هست.
+        if(user){
+            document.getElementById('userName').innerText = user.first_name;
+            document.getElementById('userId').innerText = user.id;
+            document.getElementById('refLink').innerText = `https://t.me/${tg.initDataUnsafe.start_param || 'forex_power_ai_bot'}?start=${user.id}`;
+            
+            // بارگذاری اولیه
+            loadUserData();
+
+            // ==========================================
+            // ✅ مهم: رفرش خودکار هر ۳ ثانیه (مشکل کش تلگرام را حل می‌کند)
+            // ==========================================
+            setInterval(() => {
+                loadUserData();
+            }, 3000);
+        } else {
+            // فال‌بک برای تست
+            alert("User not found in Telegram context. Please open in Telegram App.");
+        }
+
+        setInterval(() => {
+            const now = new Date();
+            document.getElementById('clock').innerText = now.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+        }, 1000);
+
+        function loadUserData() {
+            if(!user) return;
+            
+            fetch(`${BACKEND_URL}/api/get_user_info`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ uid: user.id })
+            })
+            .then(response => {
+                if(!response.ok) throw new Error("Server Error");
+                return response.json();
+            })
+            .then(data => {
+                console.log("Data received:", data);
+                
+                // آپدیت موجودی
+                document.getElementById('mainBalance').innerText = data.profit.toFixed(2) + " $";
+                
+                // آپدیت آمار
+                document.getElementById('dailyProfit').innerText = "+" + data.daily_profit.toFixed(2) + " $";
+                document.getElementById('hashrate').innerText = data.hashrate;
+                
+                // آپدیت رفرال
+                document.getElementById('referralCount').innerText = data.referral;
+            })
+            .catch(err => {
+                console.log("Error loading data:", err);
+            });
+        }
+
+        function switchTab(t){
+            document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+            document.getElementById('page-'+t).classList.add('active');
+            const idx = ['home','mine','earn','profile'].indexOf(t);
+            if(idx>=0) document.querySelectorAll('.nav-item')[idx].classList.add('active');
+        }
+
+        const packages = [
+            { id: 50, name: "LV.1" }, { id: 100, name: "LV.2" }, { id: 150, name: "LV.3" },
+            { id: 200, name: "LV.4" }, { id: 250, name: "LV.5" }, { id: 300, name: "LV.6" },
+            { id: 350, name: "LV.7" }, { id: 400, name: "LV.8" }
+        ];
+        const grid = document.getElementById('minerGrid');
+        packages.forEach(p => {
+            const c = document.createElement('div');
+            c.className = 'miner-card';
+            c.innerHTML = `<div class="miner-icon">⚡</div><div class="miner-name">${p.name}</div><div class="miner-price">$${p.id}</div><button class="buy-btn">BUY</button>`;
+            c.querySelector('.buy-btn').onclick = () => {
+                selectedPkgId = p.id;
+                document.getElementById('selectedPkg').innerText = `${p.name} ($${p.id})`;
+                openModal('buyModal');
+            };
+            grid.appendChild(c);
+        });
+
+        let selectedPkgId = 0;
+        function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+        function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+        
+        function showLoading(text) {
+            document.getElementById('loadingText').innerText = text || "Processing...";
+            document.getElementById('loading').style.display = 'flex';
+        }
+        function hideLoading() { document.getElementById('loading').style.display = 'none'; }
+
+        function openWithdrawModal() { openModal('withdrawModal'); }
+        function openSupport() { openModal('supportModal'); }
+        
+        function copyRef() { 
+            navigator.clipboard.writeText(document.getElementById('refLink').innerText); 
+            tg.showAlert("Copied!"); 
+        }
+        
+        function copyWallet() { 
+            const addr = "TYqWp8rbjs8GJ6JcRnHknnQyo8thnmQvjp";
+            navigator.clipboard.writeText(addr); 
+            tg.showAlert("Address Copied!"); 
+        }
+
+        function uploadAndBuy() {
+            const fileInput = document.getElementById('receiptFile');
+            if(fileInput.files.length === 0) { tg.showAlert("Please select an image"); return; }
+
+            showLoading("Uploading...");
+            const formData = new FormData();
+            formData.append("image", fileInput.files[0]);
+
+            fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
+                method: "POST", body: formData
+            })
+            .then(response => response.json())
+            .then(result => {
+                if(result.success) {
+                    sendBuyRequest(result.data.url);
+                } else {
+                    hideLoading();
+                    tg.showAlert("Upload failed");
+                }
+            })
+            .catch(error => {
+                hideLoading();
+                tg.showAlert("Error: " + error.message);
+            });
+        }
+
+        function sendBuyRequest(imgUrl) {
+            const data = { action: "buy_with_photo", pkg_id: selectedPkgId, image_url: imgUrl };
+            tg.sendData(JSON.stringify(data));
+            closeModal('buyModal');
+        }
+
+        function sendWithdraw() {
+            const amount = parseFloat(document.getElementById('wdAmount').value);
+            const method = document.getElementById('wdMethod').value;
+            const addr = document.getElementById('wdAddr').value;
+
+            if(!addr || !amount) { tg.showAlert("Fill all fields"); return; }
+            if(amount < 5) { tg.showAlert("Min 5$"); return; }
+
+            const data = { action: "withdraw", amount, method, address: addr };
+            tg.sendData(JSON.stringify(data));
+            closeModal('withdrawModal');
+        }
+
+        function sendSupport() {
+            const txt = document.getElementById('supportText').value;
+            if(!txt) { tg.showAlert("Type message"); return; }
+            tg.sendData(JSON.stringify({ action: "support", message: txt }));
+            closeModal('supportModal');
+        }
+    </script>
+</body>
+</html>
